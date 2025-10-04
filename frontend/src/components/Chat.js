@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import "./Chat.css";
 
 const Chat = () => {
-  const [ws, setWs] = useState(null);
-  const [isConnected, setIsConnected] = useState(false);
+  const [isConnected, setIsConnected] = useState(true);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
@@ -18,87 +17,19 @@ const Chat = () => {
   }, [messages, isTyping]);
 
   useEffect(() => {
-    let websocket;
-    let reconnectTimeout;
-    let isIntentionalClose = false;
+    // Initialize with welcome message
+    setMessages([
+      {
+        id: Date.now(),
+        sender: "PredictDX",
+        text: "Hello! I'm PredictDX, your medical diagnostic assistant. How can I help you today?",
+        type: "agent",
+      },
+    ]);
+  }, []);
 
-    const connect = () => {
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const port = window.location.port ? `:${window.location.port}` : "";
-      websocket = new WebSocket(
-        `${protocol}//${window.location.hostname}${port}/ws`
-      );
-
-      websocket.onopen = () => {
-        setIsConnected(true);
-        console.log("Connected to WebSocket");
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: Date.now(),
-            sender: "PredictDX",
-            text: "Hello! I'm PredictDX, your medical diagnostic assistant. How can I help you today?",
-            type: "agent",
-          },
-        ]);
-      };
-
-      websocket.onmessage = (event) => {
-        const data = JSON.parse(event.data);
-        if (data.type === "response") {
-          setIsTyping(false);
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: Date.now(),
-              sender: "PredictDX",
-              text: data.content,
-              type: "agent",
-            },
-          ]);
-        }
-      };
-
-      websocket.onclose = () => {
-        setIsConnected(false);
-        console.log("Disconnected from WebSocket");
-
-        // Only attempt to reconnect if it wasn't an intentional close
-        if (!isIntentionalClose) {
-          console.log("Attempting to reconnect in 3 seconds...");
-          reconnectTimeout = setTimeout(() => {
-            connect();
-          }, 3000);
-        }
-      };
-
-      websocket.onerror = (error) => {
-        console.error("WebSocket error:", error);
-      };
-
-      setWs(websocket);
-    };
-
-    connect();
-
-    return () => {
-      // Mark this as an intentional close to prevent reconnection
-      isIntentionalClose = true;
-
-      // Clear any pending reconnection attempts
-      if (reconnectTimeout) {
-        clearTimeout(reconnectTimeout);
-      }
-
-      // Close the websocket
-      if (websocket) {
-        websocket.close();
-      }
-    };
-  }, []); // Empty dependency array - only run once on mount
-
-  const sendMessage = () => {
-    if (inputValue.trim() && isConnected && ws) {
+  const sendMessage = async () => {
+    if (inputValue.trim() && isConnected) {
       // Add user message to chat
       const userMessage = {
         id: Date.now(),
@@ -115,13 +46,55 @@ const Chat = () => {
       // Show typing indicator
       setIsTyping(true);
 
-      // Send message to backend
-      ws.send(
-        JSON.stringify({
-          type: "message",
-          content: inputValue,
-        })
-      );
+      try {
+        // Send message to backend via REST API
+        const response = await fetch("/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ message: inputValue }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          // Add agent response to chat
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: Date.now() + 1,
+              sender: "PredictDX",
+              text: data.response,
+              type: "agent",
+            },
+          ]);
+        } else {
+          // Handle error
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: Date.now() + 1,
+              sender: "PredictDX",
+              text: "Sorry, I encountered an error processing your request. Please try again.",
+              type: "agent",
+            },
+          ]);
+        }
+      } catch (error) {
+        console.error("Error sending message:", error);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now() + 1,
+            sender: "PredictDX",
+            text: "Sorry, I'm having trouble connecting to the server. Please check your connection and try again.",
+            type: "agent",
+          },
+        ]);
+      } finally {
+        setIsTyping(false);
+      }
     }
   };
 
