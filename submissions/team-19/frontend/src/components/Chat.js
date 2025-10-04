@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
 import "./Chat.css";
 
+const generateId = () => `${Date.now()}-${Math.random()}`;
+
 const Chat = () => {
   const [isConnected, setIsConnected] = useState(true);
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => [
+    {
+      id: generateId(),
+      sender: "PredictDX",
+      text: "Hello! I'm PredictDX, your medical diagnostic assistant. How can I help you today?",
+      type: "agent",
+    },
+  ]);
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef(null);
@@ -16,65 +25,47 @@ const Chat = () => {
     scrollToBottom();
   }, [messages, isTyping]);
 
-  useEffect(() => {
-    // Initialize with welcome message
-    setMessages([
-      {
-        id: Date.now(),
-        sender: "PredictDX",
-        text: "Hello! I'm PredictDX, your medical diagnostic assistant. How can I help you today?",
-        type: "agent",
-      },
-    ]);
-  }, []);
-
   const sendMessage = async () => {
     if (inputValue.trim() && isConnected) {
-      // Add user message to chat
+      const messageToSend = inputValue.trim();
+
       const userMessage = {
-        id: Date.now(),
+        id: generateId(),
         sender: "You",
-        text: inputValue,
+        text: messageToSend,
         type: "user",
       };
 
       setMessages((prev) => [...prev, userMessage]);
-
-      // Clear input
       setInputValue("");
-
-      // Show typing indicator
       setIsTyping(true);
 
       try {
-        // Send message to backend via REST API
         const response = await fetch("/chat", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ message: inputValue }),
+          body: JSON.stringify({ message: messageToSend }),
         });
 
         const data = await response.json();
 
-        if (response.ok) {
-          // Add agent response to chat
+        if (response.ok && data.response) {
           setMessages((prev) => [
             ...prev,
             {
-              id: Date.now() + 1,
+              id: generateId(),
               sender: "PredictDX",
               text: data.response,
               type: "agent",
             },
           ]);
         } else {
-          // Handle error
           setMessages((prev) => [
             ...prev,
             {
-              id: Date.now() + 1,
+              id: generateId(),
               sender: "PredictDX",
               text: "Sorry, I encountered an error processing your request. Please try again.",
               type: "agent",
@@ -86,7 +77,7 @@ const Chat = () => {
         setMessages((prev) => [
           ...prev,
           {
-            id: Date.now() + 1,
+            id: generateId(),
             sender: "PredictDX",
             text: "Sorry, I'm having trouble connecting to the server. Please check your connection and try again.",
             type: "agent",
